@@ -126,7 +126,8 @@ export default function PermissionsManager({
     mantenimientos: 'Administrar Órdenes de Taller',
     gestionar_usuarios: 'Matriz Cortafuegos (Crear Usuarios)',
     descargar_auditoria: 'Descargar Auditorías Excel / PDF',
-    carga_masiva: 'Carga Masiva de Planillas'
+    carga_masiva: 'Carga Masiva de Planillas',
+    gestion_supervisores: 'Módulo Gestión Supervisores (Terreno)'
   };
 
   return (

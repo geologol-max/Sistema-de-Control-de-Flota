@@ -318,7 +318,8 @@ export const INITIAL_USERS: UserRole[] = [
       mantenimientos: true,
       gestionar_usuarios: true,
       descargar_auditoria: true,
-      carga_masiva: true
+      carga_masiva: true,
+      gestion_supervisores: true
     }
   },
   {
@@ -340,7 +341,8 @@ export const INITIAL_USERS: UserRole[] = [
       mantenimientos: true,
       gestionar_usuarios: false, // Access limited!
       descargar_auditoria: true,
-      carga_masiva: false
+      carga_masiva: false,
+      gestion_supervisores: true
     }
   },
   {
@@ -362,7 +364,56 @@ export const INITIAL_USERS: UserRole[] = [
       mantenimientos: false,
       gestionar_usuarios: false,
       descargar_auditoria: false,
-      carga_masiva: false
+      carga_masiva: false,
+      gestion_supervisores: false
+    }
+  },
+  {
+    id: 'USR-04',
+    nombre: 'Eduardo Garrido (Supervisor AVO)',
+    email: 'egarrido@flota.cl',
+    rol: 'Supervisor',
+    activo: true,
+    contratos_supervisor: ['AVO'],
+    permisos: {
+      ver_dashboard: true,
+      ver_mapas: false,
+      ver_flota: false,
+      editar_flota: false,
+      ver_documentos: false,
+      cargar_documentos: false,
+      descargar_documentos: false,
+      movimientos_flota: false,
+      incidentes_siniestros: false,
+      mantenimientos: false,
+      gestionar_usuarios: false,
+      descargar_auditoria: false,
+      carga_masiva: false,
+      gestion_supervisores: true
+    }
+  },
+  {
+    id: 'USR-05',
+    nombre: 'Carolina Méndez (Supervisor ISA MAIPO)',
+    email: 'cmendez@flota.cl',
+    rol: 'Supervisor',
+    activo: true,
+    contratos_supervisor: ['ISA MAIPO'],
+    permisos: {
+      ver_dashboard: true,
+      ver_mapas: false,
+      ver_flota: false,
+      editar_flota: false,
+      ver_documentos: false,
+      cargar_documentos: false,
+      descargar_documentos: false,
+      movimientos_flota: false,
+      incidentes_siniestros: false,
+      mantenimientos: false,
+      gestionar_usuarios: false,
+      descargar_auditoria: false,
+      carga_masiva: false,
+      gestion_supervisores: true
     }
   }
 ];

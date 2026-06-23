@@ -7,7 +7,8 @@ import {
   Incident,
   UserRole,
   UserPermissions,
-  CONTRATO_CENTRO_COSTO
+  CONTRATO_CENTRO_COSTO,
+  SupervisorFleetLog
 } from './types';
 import {
   INITIAL_VEHICLES,
@@ -23,6 +24,7 @@ import MovementsTab from './components/MovementsTab';
 import IncidentsTab from './components/IncidentsTab';
 import PermissionsManager from './components/PermissionsManager';
 import PredictiveAnalytics from './components/PredictiveAnalytics';
+import SupervisorsTab from './components/SupervisorsTab';
 import { exportToExcel, triggerPDFPrint } from './utils/exporters';
 
 import {
@@ -44,7 +46,8 @@ import {
   Settings,
   Menu,
   ChevronRight,
-  Sparkles
+  Sparkles,
+  Fuel
 } from 'lucide-react';
 
 export default function App() {
@@ -84,6 +87,55 @@ export default function App() {
     const saved = localStorage.getItem('fleet_categories');
     return saved ? JSON.parse(saved) : [];
   });
+
+  const [supervisorLogs, setSupervisorLogs] = useState<SupervisorFleetLog[]>(() => {
+    const saved = localStorage.getItem('supervisor_fleet_logs');
+    if (saved) return JSON.parse(saved);
+    return [
+      {
+        id: 'SUP-001',
+        ppu: 'ABCD12',
+        fecha_actualizacion: '2026-06-15 11:30',
+        odometro: 120500,
+        combustible: {
+          fecha: '2026-06-15',
+          hora: '11:00',
+          proveedor: 'Copec',
+          litros: 45,
+          valor_combustible: 1120,
+          monto_total: 50400,
+          observaciones: 'Carga regular para ruta sur'
+        },
+        observaciones: 'Mantención realizada la semana pasada.',
+        periodoId: '2026-06-19',
+        supervisor_nombre: 'Eduardo Garrido',
+        contrato: 'AVO'
+      },
+      {
+        id: 'SUP-002',
+        ppu: 'HGTR45',
+        fecha_actualizacion: '2026-06-17 09:45',
+        odometro: 89400,
+        combustible: {
+          fecha: '2026-06-17',
+          hora: '09:30',
+          proveedor: 'Shell',
+          litros: 50,
+          valor_combustible: 1140,
+          monto_total: 57000,
+          observaciones: 'Carga estanque completo'
+        },
+        observaciones: 'Sin novedades mecánicas.',
+        periodoId: '2026-06-19',
+        supervisor_nombre: 'Carolina Méndez',
+        contrato: 'ISA MAIPO'
+      }
+    ];
+  });
+
+  useEffect(() => {
+    localStorage.setItem('supervisor_fleet_logs', JSON.stringify(supervisorLogs));
+  }, [supervisorLogs]);
 
   const [activeTab, setActiveTab] = useState<string>('dashboard');
   const [selectedVehicleOnMap, setSelectedVehicleOnMap] = useState<Vehicle | null>(null);
@@ -344,6 +396,21 @@ export default function App() {
               </button>
             )}
 
+            {currentSimulatedUser.permisos.gestion_supervisores && (
+              <button
+                onClick={() => setActiveTab('supervisores')}
+                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all ${
+                  activeTab === 'supervisores'
+                    ? 'bg-slate-900 text-white shadow-xs'
+                    : 'text-slate-650 hover:bg-slate-50 hover:text-slate-900'
+                }`}
+                id="tab-supervisores"
+              >
+                <Users className="w-4 h-4 shrink-0 animate-pulse" />
+                <span>Gestión Supervisores</span>
+              </button>
+            )}
+
             <div className="text-[10px] uppercase tracking-wider text-slate-400 font-bold px-3 pt-6 mb-2 font-mono">Reportes</div>
 
             <button
@@ -563,6 +630,59 @@ export default function App() {
                       </div>
                     </div>
 
+                    {/* Dashboard Widget: Control de Supervisores (Rendimiento y Plazos) */}
+                    {currentSimulatedUser.permisos.gestion_supervisores && (
+                      <div className="bg-white p-6 rounded-2xl border border-slate-200 text-left space-y-4 shadow-sm" id="widget-control-supervisores">
+                        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                          <div className="flex items-center gap-2">
+                            <Users className="w-5 h-5 text-indigo-600 animate-pulse" />
+                            <div>
+                              <h4 className="font-bold text-slate-900 text-xs uppercase tracking-wider">Control de Supervisores (KPI Combustible)</h4>
+                              <p className="text-[10px] text-slate-500 mt-0.5">Odómetros y rendimientos de combustible actualizados semanalmente</p>
+                            </div>
+                          </div>
+                          <button
+                            onClick={() => setActiveTab('supervisores')}
+                            className="bg-slate-900 hover:bg-slate-800 text-white text-[10px] font-bold px-3 py-1.5 rounded-lg transition-all cursor-pointer"
+                          >
+                            Ir a Panel de Supervisores →
+                          </button>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                          <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-150">
+                            <span className="text-[9px] font-extrabold text-slate-400 uppercase tracking-wider block">Reportes Recientes</span>
+                            <div className="font-mono font-extrabold text-lg text-slate-900 mt-1">
+                              {vehicles.filter(v => 
+                                supervisorLogs.some(log => log.ppu === v.ppu && new Date(log.fecha_actualizacion).getTime() >= (Date.now() - 7 * 24 * 60 * 60 * 1000))
+                              ).length} / {vehicles.length}
+                            </div>
+                            <span className="text-[9px] text-slate-500 font-medium font-sans">Patentes con odómetro actualizado</span>
+                          </div>
+
+                          <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-150">
+                            <span className="text-[9px] font-extrabold text-slate-400 uppercase tracking-wider block flex items-center gap-0.5">
+                              <Fuel className="w-3 h-3 text-orange-500" /> COPEC Consolidado
+                            </span>
+                            <div className="font-mono font-extrabold text-base text-orange-600 mt-1">
+                              ${supervisorLogs.reduce((sum, l) => l.combustible?.proveedor === 'Copec' ? sum + l.combustible.monto_total : sum, 0).toLocaleString()}
+                            </div>
+                            <span className="text-[9px] text-slate-500 font-sans block">Total declaraciones</span>
+                          </div>
+
+                          <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-150">
+                            <span className="text-[9px] font-extrabold text-slate-400 uppercase tracking-wider block flex items-center gap-0.5">
+                              <Fuel className="w-3 h-3 text-blue-500" /> SHELL Consolidado
+                            </span>
+                            <div className="font-mono font-extrabold text-base text-blue-650 mt-1">
+                              ${supervisorLogs.reduce((sum, l) => l.combustible?.proveedor === 'Shell' ? sum + l.combustible.monto_total : sum, 0).toLocaleString()}
+                            </div>
+                            <span className="text-[9px] text-slate-500 font-sans block">Total declaraciones</span>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
                   </div>
 
                   {/* Right Column (1 span): Live system alarms feed */}
@@ -693,6 +813,17 @@ export default function App() {
                   onUpdateUsers={(updated) => setUsers(updated)}
                   currentUserRole={currentSimulatedUser}
                   onSelectActiveSimulatedUser={handleSelectSimulatedUser}
+                />
+              </WithPermission>
+            )}
+
+            {/* ROUTE 9: Gestión de Supervisores */}
+            {activeTab === 'supervisores' && currentSimulatedUser.permisos.gestion_supervisores && (
+              <WithPermission permission="gestion_supervisores">
+                <SupervisorsTab
+                  vehicles={vehicles}
+                  onUpdateVehicles={(updated) => setVehicles(updated)}
+                  currentUser={currentSimulatedUser}
                 />
               </WithPermission>
             )}

@@ -112,15 +112,17 @@ export interface UserPermissions {
   gestionar_usuarios: boolean;
   descargar_auditoria: boolean;
   carga_masiva: boolean;
+  gestion_supervisores?: boolean;
 }
 
 export interface UserRole {
   id: string;
   nombre: string;
   email: string;
-  rol: 'Administrador' | 'Gestor' | 'Operador';
+  rol: 'Administrador' | 'Gestor' | 'Operador' | 'Supervisor';
   activo: boolean;
   permisos: UserPermissions;
+  contratos_supervisor?: string[];
 }
 
 // Contract connection to cost centers
@@ -140,3 +142,25 @@ export const CONTRATO_CENTRO_COSTO: Record<string, number> = {
   'AUTOPISTA CENTRAL': 1800,
   'AVN-TSC': 1300
 };
+
+export interface SupervisorFuelLoad {
+  fecha: string;
+  hora: string;
+  proveedor: 'Copec' | 'Shell';
+  litros: number;
+  valor_combustible: number;
+  monto_total: number;
+  observaciones: string;
+}
+
+export interface SupervisorFleetLog {
+  id: string;
+  ppu: string;
+  fecha_actualizacion: string; // ISO String or YYYY-MM-DD HH:mm:ss
+  odometro: number;
+  combustible?: SupervisorFuelLoad;
+  observaciones?: string;
+  periodoId: string; // Friday date as period ID, e.g., "2026-06-26"
+  supervisor_nombre: string;
+  contrato: string;
+}

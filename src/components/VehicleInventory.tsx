@@ -1,4 +1,5 @@
 import React, { useState, useRef } from 'react';
+import * as XLSX from 'xlsx';
 import { Vehicle, TipoVehiculo, ProveedorGPS, ProveedorCombustible, ProveedorLeasing, CONTRATO_CENTRO_COSTO, DocumentosVehiculo, UserPermissions } from '../types';
 import { INITIAL_VEHICLE_TYPES } from '../mockData';
 import { Plus, Table, Download, Upload, Trash2, Edit3, ShieldAlert, CheckCircle, FileText, AlertCircle, FileSpreadsheet, Search } from 'lucide-react';
@@ -255,8 +256,8 @@ export default function VehicleInventory({
     URL.revokeObjectURL(url);
   };
 
-  // Massive File Upload Excel Parser (CSV/Plaintext structured rows)
-  const handleMassiveCSVUploaded = (e: React.ChangeEvent<HTMLInputElement>) => {
+  // Massive File Upload Excel Parser (Supports .xlsx, .xls)
+  const handleMassiveExcelUploaded = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
@@ -268,42 +269,56 @@ export default function VehicleInventory({
     const reader = new FileReader();
     reader.onload = (event) => {
       try {
-        const text = event.target?.result as string;
-        if (!text) throw new Error('El archivo se encuentra vacío o está corrupto.');
-
-        const lines = text.split('\n');
-        if (lines.length < 2) {
-          throw new Error('Formato inválido. El archivo debe poseer al menos la cabecera y una fila de datos.');
+        const data = new Uint8Array(event.target?.result as ArrayBuffer);
+        const workbook = XLSX.read(data, { type: 'array' });
+        const firstSheetName = workbook.SheetNames[0];
+        const worksheet = workbook.Sheets[firstSheetName];
+        
+        // Convert sheet rows to matrix grid format
+        const rows = XLSX.utils.sheet_to_json<any[]>(worksheet, { header: 1 });
+        if (rows.length < 2) {
+          throw new Error('Formato inválido. El archivo de Excel debe poseer al menos la cabecera y una fila de datos.');
         }
+
+        const headers = rows[0].map((h: any) => String(h || '').trim().toLowerCase());
+        
+        // Match columns dynamically by header names or fallback to fixed positions
+        const getColIdx = (name: string, fallback: number) => {
+          const found = headers.findIndex((h: string) => h === name);
+          return found !== -1 ? found : fallback;
+        };
+
+        const idxCode = getColIdx('codigo_unico', 0);
+        const idxPpu = getColIdx('ppu', 1);
+        const idxMarca = getColIdx('marca', 2);
+        const idxModelo = getColIdx('modelo', 3);
+        const idxAnio = getColIdx('anio', 4);
+        const idxTipo = getColIdx('tipo', 5);
+        const idxGps = getColIdx('gps_proveedor', 6);
+        const idxFuel = getColIdx('tarjeta_combustible', 7);
+        const idxTag = getColIdx('numero_tag', 8);
+        const idxKm = getColIdx('kilometraje', 9);
+        const idxContrato = getColIdx('contrato', 10);
+        const idxProveedor = getColIdx('proveedor', 11);
 
         const newLoadedVehicles: Vehicle[] = [];
         let errorsCount = 0;
         const parseLogs: string[] = [];
 
-        // Check if semicolon or comma delimited
-        const delimiter = text.includes(';') ? ';' : ',';
+        for (let i = 1; i < rows.length; i++) {
+          const cols = rows[i];
+          if (!cols || cols.length === 0) continue;
 
-        for (let i = 1; i < lines.length; i++) {
-          const line = lines[i].trim();
-          if (!line) continue;
+          // Skip empty spacing rows
+          const hasData = cols.some((c: any) => c !== undefined && c !== null && String(c).trim() !== '');
+          if (!hasData) continue;
 
-          // Splitting columns with regular expression to respect double quotes if possible, or basic splitted
-          const cols = line.split(delimiter).map(c => c.trim().replace(/^"|"$/g, ''));
-
-          if (cols.length < 5) {
-            errorsCount++;
-            parseLogs.push(`Línea ${i + 1}: Ignorada por columnas insuficientes.`);
-            continue;
-          }
-
-          // Expected Columns format mapping:
-          // 0: codigo_unico, 1: ppu, 2: marca, 3: modelo, 4: anio, 5: tipo, 6: gps_proveedor, 7: tarjeta_combustible, 8: numero_tag, 9: kilometraje, 10: contrato, 11: proveedor
-          const rawCode = cols[0] || `FL-${Math.floor(Math.random() * 900 + 100)}`;
-          const rawPpu = cols[1];
+          const rawCode = cols[idxCode] !== undefined && cols[idxCode] !== null ? String(cols[idxCode]).trim() : `FL-${Math.floor(Math.random() * 900 + 100)}`;
+          const rawPpu = cols[idxPpu] !== undefined && cols[idxPpu] !== null ? String(cols[idxPpu]).trim() : '';
 
           if (!rawPpu) {
             errorsCount++;
-            parseLogs.push(`Línea ${i + 1}: Omitida, patente (PPU) en blanco.`);
+            parseLogs.push(`Fila ${i + 1}: Omitida, patente (PPU) en blanco.`);
             continue;
           }
 
@@ -313,23 +328,23 @@ export default function VehicleInventory({
           // Check for duplication in existing state or current chunk
           if (vehicles.some(v => v.ppu === cleanPpu) || newLoadedVehicles.some(v => v.ppu === cleanPpu)) {
             errorsCount++;
-            parseLogs.push(`Línea ${i + 1}: Omitida, Patente ${cleanPpu} ya existente en BD del sistema.`);
+            parseLogs.push(`Fila ${i + 1}: Omitida, Patente ${cleanPpu} ya existente en BD del sistema.`);
             continue;
           }
 
-          const rawBrand = cols[2] || 'Generica';
-          const rawModel = cols[3] || 'Modelo';
-          const rawAnio = Number(cols[4]) || 2022;
-          const rawTipo = cols[5] || 'Vehiculo de Apoyo a la Operacion';
-          const rawGps = (cols[6] || 'BlackGPS') as string;
-          const rawFuel = (cols[7] || 'Copec') as string;
-          const rawTag = cols[8] || `TAG-${Math.floor(Math.random() * 900000 + 100000)}`;
-          const rawKm = Number(cols[9]) || 0;
-          const rawContrato = cols[10] || 'AVO';
-          const rawProveedor = cols[11] || 'SALFA';
+          const rawBrand = cols[idxMarca] !== undefined && cols[idxMarca] !== null ? String(cols[idxMarca]).trim() : 'Generica';
+          const rawModel = cols[idxModelo] !== undefined && cols[idxModelo] !== null ? String(cols[idxModelo]).trim() : 'Modelo';
+          const rawAnio = Number(cols[idxAnio]) || 2022;
+          const rawTipo = cols[idxTipo] !== undefined && cols[idxTipo] !== null ? String(cols[idxTipo]).trim() : 'Vehiculo de Apoyo a la Operacion';
+          const rawGps = cols[idxGps] !== undefined && cols[idxGps] !== null ? String(cols[idxGps]).trim() : 'BlackGPS';
+          const rawFuel = cols[idxFuel] !== undefined && cols[idxFuel] !== null ? String(cols[idxFuel]).trim() : 'Copec';
+          const rawTag = cols[idxTag] !== undefined && cols[idxTag] !== null ? String(cols[idxTag]).trim() : `TAG-${Math.floor(Math.random() * 900000 + 100000)}`;
+          const rawKm = Number(cols[idxKm]) || 0;
+          const rawContrato = cols[idxContrato] !== undefined && cols[idxContrato] !== null ? String(cols[idxContrato]).trim().toUpperCase() : 'AVO';
+          const rawProveedor = cols[idxProveedor] !== undefined && cols[idxProveedor] !== null ? String(cols[idxProveedor]).trim() : 'SALFA';
 
-          // Center of Cost lookups
-          const cc = CONTRATO_CENTRO_COSTO[rawContrato] || 100;
+          // Center of Cost lookup
+          const cc = CONTRATO_CENTRO_COSTO[rawContrato] || 1800;
 
           const parsedVehicle: Vehicle = {
             codigo_unico: rawCode,
@@ -338,13 +353,13 @@ export default function VehicleInventory({
             modelo: rawModel,
             anio: rawAnio,
             tipo: rawTipo,
-            gps_proveedor: rawGps,
-            tarjeta_combustible: rawFuel,
+            gps_proveedor: rawGps as any,
+            tarjeta_combustible: rawFuel as any,
             numero_tag: rawTag,
             kilometraje: rawKm,
             contrato: rawContrato,
             centro_costo: cc,
-            proveedor: rawProveedor,
+            proveedor: rawProveedor as any,
             estado: 'Operativo',
             documentos: {
               permiso_circulacion: { fecha_vencimiento: '2027-03-31', cargado: false },
@@ -361,18 +376,18 @@ export default function VehicleInventory({
 
         if (newLoadedVehicles.length > 0) {
           onUpdateVehicles([...vehicles, ...newLoadedVehicles]);
-          setUploadSuccess(`Carga Masiva Exitosa: Se incorporaron ${newLoadedVehicles.length} vehículos nuevos. ${errorsCount > 0 ? `Se ignoraron ${errorsCount} filas con errores.` : ''}`);
+          setUploadSuccess(`Carga Masiva Exitosa: Se incorporaron ${newLoadedVehicles.length} vehículos nuevos desde la planilla Excel. ${errorsCount > 0 ? `Se ignoraron ${errorsCount} filas con inconsistencias.` : ''}`);
           setUploadError(parseLogs.length > 0 ? parseLogs.join(' | ') : null);
         } else {
-          setUploadError(`No se importaron registros. Detalles: ${parseLogs.join(' | ') || 'Formato incorrecto'}`);
+          setUploadError(`No se importaron registros de la planilla. Detalles: ${parseLogs.join(' | ') || 'Celdas vacías o incorrectas'}`);
           setUploadSuccess(null);
         }
       } catch (err: any) {
-        setUploadError(`Error de lectura: ${err.message}`);
+        setUploadError(`Error de lectura en archivo Excel: ${err.message}`);
         setUploadSuccess(null);
       }
     };
-    reader.readAsText(file);
+    reader.readAsArrayBuffer(file);
   };
 
   // Filter local inventory
@@ -472,36 +487,41 @@ export default function VehicleInventory({
             
             <h4 className="font-bold text-slate-900 text-sm">Carga Masiva de Vehículos Logísticos</h4>
             <p className="text-xs text-slate-500 mt-1">
-              Suba un archivo formato CSV o planilla delimitada por comas (; o ,) conteniendo el inventario masivo. El sistema auto-asociará cada contrato con su Centro de Costo respectivo.
+              Suba una planilla Excel (.xlsx o .xls) conteniendo el inventario masivo. El sistema auto-asociará cada contrato con su Centro de Costo respectivo de manera automatizada.
             </p>
 
             <div className="mt-4 flex flex-col sm:flex-row justify-center gap-3">
               <label className="bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer transition-all inline-flex items-center justify-center gap-1.5 shadow-xs">
                 <Upload className="w-4 h-4 text-indigo-600" />
-                Examinar Planilla CSV
+                Examinar Planilla Excel
                 <input
                   type="file"
-                  accept=".csv,.txt"
+                  accept=".xlsx,.xls"
                   className="hidden"
-                  onChange={handleMassiveCSVUploaded}
+                  onChange={handleMassiveExcelUploaded}
                 />
               </label>
 
               <button
                 onClick={() => {
-                  // Download CSV import template
-                  const tempHeader = 'codigo_unico;ppu;marca;modelo;anio;tipo;gps_proveedor;tarjeta_combustible;numero_tag;kilometraje;contrato;proveedor\nFL-701;PPDX99;Ford;Transit Cargo;2024;Grua Liviana;BlackGPS;Copec;TAG-12345;12500;AVO;SALFA\nFL-702;KKWW88;Chevrolet;D-Max;2022;Patrulla;Webfleet;Shell;TAG-44332;68100;ISA MAIPO;GAMMA';
-                  const blob = new Blob([tempHeader], { type: 'text/csv;charset=utf-8' });
-                  const url = URL.createObjectURL(blob);
-                  const a = document.createElement('a');
-                  a.href = url;
-                  a.download = 'plantilla_carga_masiva.csv';
-                  a.click();
+                  // Download Excel import template
+                  const headers = [
+                    'codigo_unico', 'ppu', 'marca', 'modelo', 'anio', 'tipo', 'gps_proveedor', 'tarjeta_combustible', 'numero_tag', 'kilometraje', 'contrato', 'proveedor'
+                  ];
+                  const data = [
+                    headers,
+                    ['FL-701', 'PPDX99', 'Ford', 'Transit Cargo', 2024, 'Grua Liviana', 'BlackGPS', 'Copec', 'TAG-12345', 12500, 'AVO', 'SALFA'],
+                    ['FL-702', 'KKWW88', 'Chevrolet', 'D-Max', 2022, 'Patrulla', 'Webfleet', 'Shell', 'TAG-44332', 68100, 'ISA MAIPO', 'GAMMA']
+                  ];
+                  const worksheet = XLSX.utils.aoa_to_sheet(data);
+                  const workbook = XLSX.utils.book_new();
+                  XLSX.utils.book_append_sheet(workbook, worksheet, 'Flota');
+                  XLSX.writeFile(workbook, 'plantilla_carga_masiva.xlsx');
                 }}
-                className="bg-transparent hover:bg-slate-200/50 text-slate-600 px-4 py-2 rounded-xl text-xs font-medium inline-flex items-center justify-center gap-1.5 border border-slate-200/50"
+                className="bg-transparent hover:bg-slate-200/50 text-slate-600 px-4 py-2 rounded-xl text-xs font-medium inline-flex items-center justify-center gap-1.5 border border-slate-200/50 cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5" />
-                Descargar Plantilla
+                Descargar Plantilla Excel
               </button>
             </div>
 
